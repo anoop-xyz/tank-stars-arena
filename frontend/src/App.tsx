@@ -1,47 +1,47 @@
-// Top-level React router. Owns the socket lifecycle and swaps between screens
-// based on the session store. The Phaser game only mounts on the 'game' screen.
+// Screen router + global overlays. The Phaser bundle is only loaded once a
+// match starts (GameScreen), keeping the menu fast.
 
-import { useEffect } from 'react';
-import { socketManager } from '@/networking/SocketManager';
-import { useSession } from '@/store/settings';
-import { MainMenu } from '@/react/MainMenu';
-import { RoomScreen } from '@/react/RoomScreen';
-import { WaitingScreen } from '@/react/WaitingScreen';
-import { EndScreen } from '@/react/EndScreen';
-import { GameCanvas } from '@/react/GameCanvas';
+import { lazy, Suspense, useEffect } from 'react';
+import { useSession } from '@/store/session';
+import '@/net/client';
+import { MainMenu } from '@/ui/MainMenu';
+import { Lobby } from '@/ui/Lobby';
+import { Searching } from '@/ui/Searching';
+import { Toasts } from '@/ui/Toasts';
+import { ConnectionBanner } from '@/ui/ConnectionBanner';
+import { Backdrop } from '@/ui/Backdrop';
+import { RotateHint } from '@/ui/RotateHint';
+
+const GameScreen = lazy(() => import('@/ui/GameScreen'));
 
 export function App() {
-  const { screen, setScreen, setSession, setRoom } = useSession();
+  const screen = useSession((s) => s.screen);
 
+  // Invite links look like /?room=123456
   useEffect(() => {
-    const offCreated = socketManager.onRoomCreated(({ code, playerId, state }) => {
-      setSession(code, playerId);
-      setRoom(state);
-      setScreen('waiting');
-    });
-    const offJoined = socketManager.onRoomJoined(({ code, playerId, state }) => {
-      setSession(code, playerId);
-      setRoom(state);
-      setScreen('waiting');
-    });
-    const offMatch = socketManager.onMatchStart(({ state }) => {
-      setRoom(state);
-      setScreen('game');
-    });
-    const offState = socketManager.onState((state) => {
-      setRoom(state);
-      if (state.phase === 'ended') setScreen('end');
-    });
-    return () => { offCreated(); offJoined(); offMatch(); offState(); };
-  }, [setScreen, setSession, setRoom]);
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('room');
+    if (code && /^\d{6}$/.test(code)) {
+      useSession.setState({ pendingJoinCode: code });
+      url.searchParams.delete('room');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+  }, []);
 
   return (
     <>
+      {screen !== 'game' && <Backdrop />}
       {screen === 'menu' && <MainMenu />}
-      {screen === 'room' && <RoomScreen />}
-      {screen === 'waiting' && <WaitingScreen />}
-      {screen === 'game' && <GameCanvas />}
-      {screen === 'end' && <EndScreen />}
+      {screen === 'lobby' && <Lobby />}
+      {screen === 'searching' && <Searching />}
+      {screen === 'game' && (
+        <Suspense fallback={<div className="center-screen"><div className="spinner" /><p className="muted">Loading battlefield…</p></div>}>
+          <GameScreen />
+        </Suspense>
+      )}
+      <ConnectionBanner />
+      <Toasts />
+      <RotateHint />
     </>
   );
 }

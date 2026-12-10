@@ -1,0 +1,10 @@
+{
+  "name": "Tank Stars Arena",
+  "short_name": "Tank Arena",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0a0f1f",
+  "theme_color": "#0a0f1f",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

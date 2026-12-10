@@ -1,69 +1,36 @@
-// Global settings + session store (Zustand). Persists audio/graphics prefs to
-// localStorage and holds the active room/player session for React <-> Phaser.
+// Persisted player preferences (localStorage).
 
 import { create } from 'zustand';
-import { PlayerId, RoomState } from '@/types/game';
+import { persist } from 'zustand/middleware';
 
-export type GraphicsQuality = 'low' | 'medium' | 'high';
-export type Screen = 'menu' | 'room' | 'waiting' | 'game' | 'end';
+export type Quality = 'low' | 'medium' | 'high';
+export type AimGuide = 'short' | 'long';
 
 interface SettingsState {
-  masterVolume: number;
-  musicVolume: number;
-  effectsVolume: number;
+  name: string;
+  volume: number; // 0..1
   muted: boolean;
-  fullscreen: boolean;
-  quality: GraphicsQuality;
-  setMasterVolume: (v: number) => void;
-  setMusicVolume: (v: number) => void;
-  setEffectsVolume: (v: number) => void;
-  toggleMute: () => void;
-  setFullscreen: (v: boolean) => void;
-  setQuality: (q: GraphicsQuality) => void;
+  quality: Quality;
+  screenShake: boolean;
+  aimGuide: AimGuide;
+  seenTutorial: boolean;
+  set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
-interface SessionState {
-  screen: Screen;
-  roomCode: string | null;
-  playerId: PlayerId | null;
-  room: RoomState | null;
-  setScreen: (s: Screen) => void;
-  setSession: (code: string, playerId: PlayerId) => void;
-  setRoom: (room: RoomState) => void;
-  reset: () => void;
-}
+export const useSettings = create<SettingsState>()(
+  persist(
+    (set) => ({
+      name: '',
+      volume: 0.8,
+      muted: false,
+      quality: 'high',
+      screenShake: true,
+      aimGuide: 'short',
+      seenTutorial: false,
+      set: (patch) => set(patch),
+    }),
+    { name: 'tsa-settings', version: 1 },
+  ),
+);
 
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-export const useSettings = create<SettingsState>((set, get) => ({
-  masterVolume: load('ts_master', 0.8),
-  musicVolume: load('ts_music', 0.6),
-  effectsVolume: load('ts_fx', 0.9),
-  muted: load('ts_muted', false),
-  fullscreen: false,
-  quality: load<GraphicsQuality>('ts_quality', 'high'),
-  setMasterVolume: (v) => { localStorage.setItem('ts_master', JSON.stringify(v)); set({ masterVolume: v }); },
-  setMusicVolume: (v) => { localStorage.setItem('ts_music', JSON.stringify(v)); set({ musicVolume: v }); },
-  setEffectsVolume: (v) => { localStorage.setItem('ts_fx', JSON.stringify(v)); set({ effectsVolume: v }); },
-  toggleMute: () => { const m = !get().muted; localStorage.setItem('ts_muted', JSON.stringify(m)); set({ muted: m }); },
-  setFullscreen: (v) => set({ fullscreen: v }),
-  setQuality: (q) => { localStorage.setItem('ts_quality', JSON.stringify(q)); set({ quality: q }); },
-}));
-
-export const useSession = create<SessionState>((set) => ({
-  screen: 'menu',
-  roomCode: null,
-  playerId: null,
-  room: null,
-  setScreen: (s) => set({ screen: s }),
-  setSession: (code, playerId) => set({ roomCode: code, playerId }),
-  setRoom: (room) => set({ room }),
-  reset: () => set({ screen: 'menu', roomCode: null, playerId: null, room: null }),
-}));
+export const particleScale = () => ({ low: 0.35, medium: 0.65, high: 1 })[useSettings.getState().quality];

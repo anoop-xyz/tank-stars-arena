@@ -1,103 +1,133 @@
-// Room lifecycle manager. Owns the map of active rooms, generates unique
-// 6-digit codes, and handles join / disconnect / reconnect / cleanup.
+// Owns all rooms, the socket -> seat index and the quick-match queue.
 
-import { GameState } from '../game/GameState';
-import { PlayerId } from '../types';
+import { randomInt } from 'node:crypto';
+import type { BotDifficulty, GameMode, PlayerId } from '../../../shared';
+import { Room, type GameServer } from './Room';
 
-export interface Room {
+export interface Seat {
   code: string;
-  game: GameState;
-  createdAt: number;
-  turnTimer: NodeJS.Timeout | null;
+  playerId: PlayerId;
 }
+
+interface QueueEntry {
+  socketId: string;
+  name: string;
+}
+
+const IDLE_ROOM_MS = 1000 * 60 * 60; // drop rooms idle for an hour
 
 export class RoomManager {
   private rooms = new Map<string, Room>();
-  // Map socketId -> { code, playerId } for quick disconnect lookups.
-  private sockets = new Map<string, { code: string; playerId: PlayerId }>();
+  private seats = new Map<string, Seat>();
+  private queue: QueueEntry[] = [];
 
-  private generateCode(): string {
-    let code: string;
-    do {
-      code = Math.floor(100000 + Math.random() * 900000).toString();
-    } while (this.rooms.has(code));
-    return code;
+  constructor(private io: GameServer) {}
+
+  get roomCount(): number {
+    return this.rooms.size;
   }
 
-  createRoom(socketId: string): Room {
-    const code = this.generateCode();
-    const game = new GameState(code);
-    game.state.tanks.p1.socketId = socketId;
-    game.state.tanks.p1.connected = true;
-    const room: Room = { code, game, createdAt: Date.now(), turnTimer: null };
-    this.rooms.set(code, room);
-    this.sockets.set(socketId, { code, playerId: 'p1' });
-    return room;
-  }
-
-  getRoom(code: string): Room | undefined {
+  get(code: string): Room | undefined {
     return this.rooms.get(code);
   }
 
-  /** Attempt to join an existing room as player 2. Returns null on failure. */
-  joinRoom(code: string, socketId: string): { room: Room; playerId: PlayerId } | null {
-    const room = this.rooms.get(code);
-    if (!room) return null;
-    const p2 = room.game.state.tanks.p2;
-    if (p2.connected) return null; // room full
-    p2.socketId = socketId;
-    p2.connected = true;
-    this.sockets.set(socketId, { code, playerId: 'p2' });
-    return { room, playerId: 'p2' };
+  seatOf(socketId: string): Seat | undefined {
+    return this.seats.get(socketId);
   }
 
-  /** Look up which room/player a socket belongs to. */
-  lookupSocket(socketId: string) {
-    return this.sockets.get(socketId);
+  roomOf(socketId: string): { room: Room; playerId: PlayerId } | null {
+    const seat = this.seats.get(socketId);
+    if (!seat) return null;
+    const room = this.rooms.get(seat.code);
+    return room ? { room, playerId: seat.playerId } : null;
   }
 
-  /**
-   * Handle a disconnect. Marks the player disconnected but keeps the room alive
-   * for a grace period so they can reconnect. Returns room + player for notify.
-   */
-  handleDisconnect(socketId: string): { room: Room; playerId: PlayerId } | null {
-    const entry = this.sockets.get(socketId);
-    if (!entry) return null;
-    const room = this.rooms.get(entry.code);
-    this.sockets.delete(socketId);
-    if (!room) return null;
-    const tank = room.game.state.tanks[entry.playerId];
-    tank.connected = false;
-    tank.socketId = null;
-    return { room, playerId: entry.playerId };
+  private newCode(): string {
+    for (;;) {
+      const code = String(randomInt(100000, 1000000));
+      if (!this.rooms.has(code)) return code;
+    }
   }
 
-  /** Reconnect a returning player to their slot by room code + player id. */
-  reconnect(code: string, playerId: PlayerId, socketId: string): Room | null {
-    const room = this.rooms.get(code);
-    if (!room) return null;
-    const tank = room.game.state.tanks[playerId];
-    if (tank.connected) return null; // slot already taken by a live socket
-    tank.socketId = socketId;
-    tank.connected = true;
-    this.sockets.set(socketId, { code, playerId });
+  private create(mode: GameMode): Room {
+    const room = new Room(this.io, this.newCode(), mode, (r) => this.remove(r.code));
+    this.rooms.set(room.code, room);
     return room;
   }
 
-  deleteRoom(code: string): void {
-    const room = this.rooms.get(code);
-    if (room?.turnTimer) clearTimeout(room.turnTimer);
-    this.rooms.delete(code);
+  seat(socketId: string, room: Room, playerId: PlayerId): void {
+    this.seats.set(socketId, { code: room.code, playerId });
   }
 
-  /** Periodic cleanup of stale/empty rooms (both players gone). */
-  sweep(maxAgeMs = 1000 * 60 * 30): void {
-    const now = Date.now();
-    for (const [code, room] of this.rooms) {
-      const { p1, p2 } = room.game.state.tanks;
-      const empty = !p1.connected && !p2.connected;
-      const stale = now - room.createdAt > maxAgeMs;
-      if (empty || stale) this.deleteRoom(code);
+  unseat(socketId: string): void {
+    this.seats.delete(socketId);
+  }
+
+  createPrivate(socketId: string, name: string) {
+    const room = this.create('private');
+    const slot = room.addHuman('p1', socketId, name);
+    this.seat(socketId, room, 'p1');
+    return { room, playerId: 'p1' as PlayerId, slot };
+  }
+
+  joinPrivate(code: string, socketId: string, name: string) {
+    const room = this.rooms.get(code);
+    if (!room || room.mode !== 'private') return { error: 'No room with that code. Check the digits and try again.' } as const;
+    const open = room.openSlot();
+    if (!open || room.match.phase !== 'waiting') return { error: 'That room is already full.' } as const;
+    const slot = room.addHuman(open, socketId, name);
+    this.seat(socketId, room, open);
+    return { room, playerId: open, slot } as const;
+  }
+
+  createBotGame(socketId: string, name: string, difficulty: BotDifficulty) {
+    const room = this.create('bot');
+    const slot = room.addHuman('p1', socketId, name);
+    room.addBot('p2', difficulty);
+    this.seat(socketId, room, 'p1');
+    return { room, playerId: 'p1' as PlayerId, slot };
+  }
+
+  /** Returns a paired room when an opponent was waiting, otherwise queues. */
+  enqueue(socketId: string, name: string) {
+    this.dequeue(socketId);
+    const isLive = (id: string) => this.io.sockets.sockets.has(id);
+    this.queue = this.queue.filter((q) => isLive(q.socketId));
+    const opponent = this.queue.shift();
+    if (!opponent) {
+      this.queue.push({ socketId, name });
+      return null;
     }
+    const room = this.create('quick');
+    const a = room.addHuman('p1', opponent.socketId, opponent.name);
+    const b = room.addHuman('p2', socketId, name);
+    this.seat(opponent.socketId, room, 'p1');
+    this.seat(socketId, room, 'p2');
+    return { room, seats: [{ socketId: opponent.socketId, playerId: 'p1' as PlayerId, slot: a }, { socketId, playerId: 'p2' as PlayerId, slot: b }] };
+  }
+
+  dequeue(socketId: string): boolean {
+    const before = this.queue.length;
+    this.queue = this.queue.filter((q) => q.socketId !== socketId);
+    return this.queue.length !== before;
+  }
+
+  remove(code: string): void {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    room.dispose();
+    this.rooms.delete(code);
+    for (const [sid, seat] of this.seats) if (seat.code === code) this.seats.delete(sid);
+  }
+
+  sweep(now = Date.now()): void {
+    for (const room of [...this.rooms.values()]) {
+      if (now - room.lastActivity > IDLE_ROOM_MS) this.remove(room.code);
+    }
+  }
+
+  disposeAll(): void {
+    for (const code of [...this.rooms.keys()]) this.remove(code);
+    this.queue = [];
   }
 }
