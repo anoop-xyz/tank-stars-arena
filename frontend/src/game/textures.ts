@@ -163,30 +163,39 @@ export function makeStaticTextures(scene: Phaser.Scene): void {
   });
 }
 
+/**
+ * Backdrops are drawn wider than the 1920px world so screens wider than
+ * 16:9 see more scenery at the sides instead of black bars.
+ * Place these textures at x = -PAD_X.
+ */
+export const PAD_X = 900;
+export const PAD_Y = 700;
+export const EXT_W = WORLD_WIDTH + PAD_X * 2;
+
 /** Sky gradient + sun/moon + stars, baked to one texture per theme. */
 export function makeSkyTexture(scene: Phaser.Scene, theme: Theme, key: string) {
-  canvasTexture(scene, key, WORLD_WIDTH, WORLD_HEIGHT, (c) => {
+  canvasTexture(scene, key, EXT_W, WORLD_HEIGHT, (c) => {
     const g = c.createLinearGradient(0, 0, 0, WORLD_HEIGHT);
     g.addColorStop(0, theme.sky[0]);
     g.addColorStop(0.55, theme.sky[1]);
     g.addColorStop(1, theme.sky[2]);
     c.fillStyle = g;
-    c.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    c.fillRect(0, 0, EXT_W, WORLD_HEIGHT);
     if (theme.stars) {
-      for (let i = 0; i < 260; i++) {
+      for (let i = 0; i < 520; i++) {
         c.fillStyle = `rgba(255,255,255,${0.2 + Math.random() * 0.7})`;
         const r = Math.random() < 0.08 ? 1.8 : 1;
-        c.fillRect(Math.random() * WORLD_WIDTH, Math.random() * WORLD_HEIGHT * 0.7, r, r);
+        c.fillRect(Math.random() * EXT_W, Math.random() * WORLD_HEIGHT * 0.7, r, r);
       }
     }
     const s = theme.celestial;
-    const cx = s.x * WORLD_WIDTH;
+    const cx = PAD_X + s.x * WORLD_WIDTH;
     const cy = s.y * WORLD_HEIGHT;
     const glow = c.createRadialGradient(cx, cy, s.r * 0.6, cx, cy, s.r * 4);
     glow.addColorStop(0, s.glow);
     glow.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = glow;
-    c.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+    c.fillRect(0, 0, EXT_W, WORLD_HEIGHT);
     c.fillStyle = s.color;
     c.beginPath();
     c.arc(cx, cy, s.r, 0, Math.PI * 2);
@@ -206,18 +215,18 @@ export function makeSkyTexture(scene: Phaser.Scene, theme: Theme, key: string) {
 export function makeMountainsTexture(scene: Phaser.Scene, theme: Theme, key: string, seed: number) {
   let s = seed || 1;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  canvasTexture(scene, key, WORLD_WIDTH, WORLD_HEIGHT, (c) => {
+  canvasTexture(scene, key, EXT_W, WORLD_HEIGHT, (c) => {
     const layer = (color: string, base: number, amp: number, freq: number) => {
       const p1 = rnd() * 10;
       const p2 = rnd() * 10;
       c.fillStyle = color;
       c.beginPath();
       c.moveTo(0, WORLD_HEIGHT);
-      for (let x = 0; x <= WORLD_WIDTH; x += 8) {
+      for (let x = 0; x <= EXT_W; x += 8) {
         const y = base - Math.abs(Math.sin(x * freq + p1)) * amp - Math.sin(x * freq * 2.7 + p2) * amp * 0.25;
         c.lineTo(x, y);
       }
-      c.lineTo(WORLD_WIDTH, WORLD_HEIGHT);
+      c.lineTo(EXT_W, WORLD_HEIGHT);
       c.closePath();
       c.fill();
     };

@@ -19,7 +19,7 @@ import {
   type ServerToClientEvents,
   type ShotResult,
 } from '../../../shared';
-import { chooseBotShot } from '../game/bot';
+import { chooseBotMove, chooseBotShot } from '../game/bot';
 import { Match } from '../game/Match';
 
 export type GameServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -34,6 +34,9 @@ export interface Slot {
   disconnectDeadline?: number;
   lastEmoteAt: number;
 }
+
+/** Gap between bot driving ticks (server rate-limits moves at 28 ms). */
+const BOT_MOVE_INTERVAL_MS = 45;
 
 export class Room {
   readonly code: string;
@@ -195,7 +198,24 @@ export class Room {
 
   private runBotTurn(bot: PlayerId, turnNumber: number): void {
     const difficulty = this.slots[bot]?.difficulty ?? 'normal';
-    const think = 1100 + Math.random() * 900;
+    const alive = () => !this.disposed && this.match.turnNumber === turnNumber && this.match.isActive(bot);
+
+    // 1) Maybe drive somewhere better first.
+    const plan = chooseBotMove(this.match, bot, difficulty);
+    const startDrive = 500 + Math.random() * 400;
+    const driveMs = plan ? plan.steps * BOT_MOVE_INTERVAL_MS : 0;
+    if (plan) {
+      for (let i = 0; i < plan.steps; i++) {
+        this.botTimers.push(
+          setTimeout(() => {
+            if (alive()) this.move(bot, plan.dir);
+          }, startDrive + i * BOT_MOVE_INTERVAL_MS),
+        );
+      }
+    }
+
+    // 2) Think, sweep the turret, fire.
+    const think = startDrive + driveMs + 700 + Math.random() * 800;
     this.botTimers.push(
       setTimeout(() => {
         if (this.disposed || this.match.turnNumber !== turnNumber || !this.match.isActive(bot)) return;

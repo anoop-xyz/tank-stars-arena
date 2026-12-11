@@ -3,7 +3,14 @@
 // Easy feels beatable and Hard feels sharp. Weapon choice is situational.
 
 import {
+  EDGE_MARGIN,
+  FUEL_PER_STEP,
+  MAX_CLIMB_PER_STEP,
   MAX_HEALTH,
+  MIN_TANK_GAP,
+  MOVE_STEP,
+  WORLD_WIDTH,
+  groundAt,
   PLAYER_IDS,
   WEAPONS,
   getWeapon,
@@ -23,6 +30,83 @@ const ERROR: Record<BotDifficulty, { angle: number; power: number; smartWeapons:
   normal: { angle: 2.6, power: 3.5, smartWeapons: 0.6 },
   hard: { angle: 0.9, power: 1.2, smartWeapons: 0.9 },
 };
+
+/** How often (0..1) the bot drives to a new spot even when it is safe. */
+const ROAM_CHANCE: Record<BotDifficulty, number> = { easy: 0.45, normal: 0.6, hard: 0.75 };
+
+export interface BotMove {
+  dir: -1 | 1;
+  steps: number;
+}
+
+/**
+ * Decide whether to drive before aiming. The bot climbs out of craters,
+ * leaves burning ground, keeps away from the map edges and otherwise
+ * relocates now and then so the player can't keep reusing one shot.
+ */
+export function chooseBotMove(match: Match, bot: PlayerId, difficulty: BotDifficulty): BotMove | null {
+  const me = match.tanks[bot];
+  if (me.frozen || me.fuel < FUEL_PER_STEP) return null;
+  const rng = match.rng;
+  const roam = rng() < ROAM_CHANCE[difficulty];
+
+  let best: { move: BotMove | null; score: number } = { move: null, score: scoreSpot(match, bot, me.x, me.y) };
+  if (!roam && best.score > -40) return null; // comfortable where it is
+
+  for (const dir of [-1, 1] as const) {
+    const path = walk(match, bot, dir);
+    for (let steps = 8; steps <= path.length; steps += 4) {
+      const spot = path[steps - 1];
+      // A little randomness so the bot doesn't always pick the same spot.
+      let score = scoreSpot(match, bot, spot.x, spot.y) + rng() * 30;
+      if (roam) score += 25; // reward actually moving when roaming
+      if (score > best.score) best = { move: { dir, steps }, score };
+    }
+  }
+  return best.move;
+}
+
+/** Positions reachable by driving one way, following Match.move's rules. */
+function walk(match: Match, bot: PlayerId, dir: -1 | 1): { x: number; y: number }[] {
+  const me = match.tanks[bot];
+  const foe = match.tanks[otherPlayer(bot)];
+  const out: { x: number; y: number }[] = [];
+  let { x, y, fuel } = me;
+  while (fuel >= FUEL_PER_STEP) {
+    const nx = x + dir * MOVE_STEP;
+    if (nx < EDGE_MARGIN || nx > WORLD_WIDTH - EDGE_MARGIN) break;
+    if (foe.health > 0 && Math.abs(nx - foe.x) < MIN_TANK_GAP && Math.abs(nx - foe.x) < Math.abs(x - foe.x)) break;
+    const ny = groundAt(match.terrain, nx);
+    fuel -= y - ny > MAX_CLIMB_PER_STEP ? FUEL_PER_STEP * 2 : FUEL_PER_STEP;
+    x = nx;
+    y = ny;
+    out.push({ x, y });
+  }
+  return out;
+}
+
+/** Higher is better. Penalises pits, fire and map edges. */
+function scoreSpot(match: Match, bot: PlayerId, x: number, y: number): number {
+  let score = 0;
+  // Pit depth: how far the ground rises on BOTH sides within a short distance.
+  let leftRise = 0;
+  let rightRise = 0;
+  for (let d = 10; d <= 80; d += 10) {
+    leftRise = Math.max(leftRise, y - groundAt(match.terrain, Math.max(0, x - d)));
+    rightRise = Math.max(rightRise, y - groundAt(match.terrain, Math.min(WORLD_WIDTH - 1, x + d)));
+  }
+  score -= Math.min(leftRise, rightRise) * 2.5;
+  for (const zone of match.fireZones) {
+    if (Math.abs(x - zone.x) <= zone.radius + 10) score -= 300;
+  }
+  const edge = Math.min(x, WORLD_WIDTH - x);
+  if (edge < 140) score -= (140 - edge) * 0.8;
+  // Stay out of point-blank range, where both sides hit trivially.
+  const foe = match.tanks[otherPlayer(bot)];
+  const gap = Math.abs(x - foe.x);
+  if (gap < 400) score -= (400 - gap) * 0.3;
+  return score;
+}
 
 export function chooseBotShot(match: Match, bot: PlayerId, difficulty: BotDifficulty): AimPayload {
   const rng = match.rng;

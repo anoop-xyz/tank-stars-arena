@@ -91,8 +91,8 @@ export class Match {
         isBot: !!opts.bots?.[id],
         x,
         y: groundAt(this.terrain, x),
-        angleDeg: facing === 1 ? 50 : 130,
-        power: 60,
+        angleDeg: facing === 1 ? DEFAULT_ANGLE : 180 - DEFAULT_ANGLE,
+        power: DEFAULT_POWER,
         health: MAX_HEALTH,
         fuel: MAX_FUEL,
         weaponId: DEFAULT_WEAPON_ID,
@@ -138,10 +138,12 @@ export class Match {
       return null;
     }
     const ny = groundAt(this.terrain, nx);
-    if (t.y - ny > MAX_CLIMB_PER_STEP) return null; // too steep
+    // Any slope can be climbed while there is fuel; steep climbs burn more.
+    const climb = t.y - ny;
+    const cost = climb > MAX_CLIMB_PER_STEP ? FUEL_PER_STEP * 2 : FUEL_PER_STEP;
     t.x = nx;
     t.y = ny;
-    t.fuel -= FUEL_PER_STEP;
+    t.fuel = Math.max(0, t.fuel - cost);
     t.lastMoveAt = now;
     return { id: player, x: t.x, y: t.y, fuel: t.fuel };
   }
@@ -236,6 +238,10 @@ export class Match {
     }
 
     if ((t.cooldowns[t.weaponId] ?? 0) > 0) t.weaponId = DEFAULT_WEAPON_ID;
+    // Aim resets every turn so last turn's angle/power can't simply be reused.
+    const foe = this.tanks[otherPlayer(t.id)];
+    t.angleDeg = foe.x >= t.x ? DEFAULT_ANGLE : 180 - DEFAULT_ANGLE;
+    t.power = DEFAULT_POWER;
     t.fuel = t.frozen ? 0 : MAX_FUEL;
     this.turnEndsAt = now + TURN_SECONDS * 1000;
   }
@@ -245,6 +251,9 @@ export class Match {
     return Math.round(Math.max(-1, Math.min(1, next)) * 20) / 20;
   }
 }
+
+const DEFAULT_ANGLE = 45;
+const DEFAULT_POWER = 50;
 
 function clamp(v: unknown, min: number, max: number, fallback: number): number {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : fallback;

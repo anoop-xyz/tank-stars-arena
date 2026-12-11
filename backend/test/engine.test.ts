@@ -14,7 +14,7 @@ import {
   WEAPONS,
 } from '../../shared';
 import { Match } from '../src/game/Match';
-import { chooseBotShot, searchAim } from '../src/game/bot';
+import { chooseBotMove, chooseBotShot, searchAim } from '../src/game/bot';
 
 const names = { p1: 'Alice', p2: 'Bob' };
 
@@ -139,6 +139,32 @@ describe('match', () => {
     expect(m.move('p2', 1, (now += 40))).toBeNull();
   });
 
+  it('can drive out of a deep crater while fuel lasts', () => {
+    const m = new Match({ seed: 11, names });
+    m.start(0, 'p1');
+    const t = m.tanks.p1;
+    // Dig a steep pit around the tank.
+    for (let x = t.x - 40; x <= t.x + 40; x++) m.terrain[x] += 90;
+    t.y = m.terrain[t.x];
+    const startX = t.x;
+    let now = 1000;
+    for (let i = 0; i < 20; i++) m.move('p1', 1, (now += 40));
+    expect(t.x).toBeGreaterThan(startX + 40); // climbed the wall
+    expect(t.fuel).toBeLessThan(100);
+  });
+
+  it('resets angle and power at the start of every turn', () => {
+    const m = new Match({ seed: 5, names });
+    m.start(0, 'p1');
+    m.fire('p1', { angleDeg: 72, power: 88, weaponId: 'basic_missile' });
+    m.completeResolve(1000);
+    m.fire('p2', { angleDeg: 120, power: 70, weaponId: 'basic_missile' });
+    m.completeResolve(2000);
+    expect(m.currentTurn).toBe('p1');
+    expect(m.tanks.p1.angleDeg).toBe(45); // faces the enemy on the right
+    expect(m.tanks.p1.power).toBe(50);
+  });
+
   it('every weapon resolves without errors and ends in a sane state', () => {
     for (const w of WEAPONS) {
       const m = new Match({ seed: 99, names });
@@ -166,6 +192,25 @@ describe('match', () => {
 });
 
 describe('bot', () => {
+  it('drives out of a pit and sometimes roams', () => {
+    const m = new Match({ seed: 9, names, bots: { p2: true } });
+    m.start(0, 'p2');
+    const t = m.tanks.p2;
+    for (let x = t.x - 60; x <= t.x + 60; x++) m.terrain[x] += 80;
+    t.y = m.terrain[t.x];
+    const plan = chooseBotMove(m, 'p2', 'normal');
+    expect(plan).not.toBeNull();
+    expect(plan!.steps).toBeGreaterThanOrEqual(8);
+
+    let moved = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      const m2 = new Match({ seed, names, bots: { p2: true } });
+      m2.start(0, 'p2');
+      if (chooseBotMove(m2, 'p2', 'hard')) moved++;
+    }
+    expect(moved).toBeGreaterThan(3);
+  });
+
   it('hard bot lands close to the target', () => {
     let close = 0;
     for (let seed = 1; seed <= 8; seed++) {

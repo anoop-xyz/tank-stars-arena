@@ -6,6 +6,7 @@
 import Phaser from 'phaser';
 import {
   SAMPLE_RATE,
+  WORLD_HEIGHT,
   WORLD_WIDTH,
   carveCrater,
   getWeapon,
@@ -25,7 +26,7 @@ import { sound } from '@/audio/sound';
 import { Effects, FireZoneView } from './Effects';
 import { TankView } from './TankView';
 import { TerrainView } from './TerrainView';
-import { makeMountainsTexture, makeSkyTexture, makeStaticTextures } from './textures';
+import { EXT_W, PAD_X, PAD_Y, makeMountainsTexture, makeSkyTexture, makeStaticTextures } from './textures';
 import { themeFor, type Theme } from './themes';
 
 interface Playback {
@@ -72,9 +73,13 @@ export class BattleScene extends Phaser.Scene {
     makeSkyTexture(this, this.theme, 'sky');
     makeMountainsTexture(this, this.theme, 'mountains', this.room.matchId * 7919 + Number(this.room.code));
 
-    this.add.image(0, 0, 'sky').setOrigin(0).setDepth(0);
+    const hex = (c: string) => Phaser.Display.Color.HexStringToColor(c).color;
+    // Sky continues above the world and dirt below it, for tall screens.
+    this.add.rectangle(-PAD_X, -PAD_Y, EXT_W, PAD_Y + 2, hex(this.theme.sky[0])).setOrigin(0).setDepth(0);
+    this.add.image(-PAD_X, 0, 'sky').setOrigin(0).setDepth(0);
     this.makeClouds();
-    this.add.image(0, 0, 'mountains').setOrigin(0).setDepth(2);
+    this.add.image(-PAD_X, 0, 'mountains').setOrigin(0).setDepth(2);
+    this.add.rectangle(-PAD_X, WORLD_HEIGHT - 2, EXT_W, PAD_Y, hex(this.theme.dirtBottom)).setOrigin(0).setDepth(10);
 
     this.terrain = this.room.terrain.slice();
     this.terrainView = new TerrainView(this, this.theme);
@@ -90,7 +95,18 @@ export class BattleScene extends Phaser.Scene {
 
     this.applyRoom(this.room);
     this.wire();
+    this.fitCamera();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.fitCamera, this);
     this.cameras.main.fadeIn(350, 10, 15, 31);
+  }
+
+  /** Zoom so the whole 1920x1080 world fits, centred; extra space shows scenery. */
+  private fitCamera() {
+    const { width, height } = this.scale.gameSize;
+    const cam = this.cameras.main;
+    cam.setSize(width, height);
+    cam.setZoom(Math.min(width / WORLD_WIDTH, height / WORLD_HEIGHT));
+    cam.centerOn(WORLD_WIDTH / 2, WORLD_HEIGHT / 2);
   }
 
   // ---------------------------------------------------------------- wiring
@@ -126,6 +142,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.on('pointerupoutside', stop);
 
     const cleanup = () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.fitCamera, this);
       this.cleanups.forEach((fn) => fn());
       this.cleanups = [];
       this.fireZones?.destroy();
@@ -135,10 +152,10 @@ export class BattleScene extends Phaser.Scene {
   }
 
   private makeClouds() {
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 12; i++) {
       const scale = Phaser.Math.FloatBetween(0.5, 1.4);
       const c = this.add
-        .image(Phaser.Math.Between(0, WORLD_WIDTH), Phaser.Math.Between(50, 360), 'cloud')
+        .image(Phaser.Math.Between(-PAD_X, WORLD_WIDTH + PAD_X), Phaser.Math.Between(50, 360), 'cloud')
         .setScale(scale, scale * 0.8)
         .setAlpha(this.theme.cloudAlpha * Phaser.Math.FloatBetween(0.6, 1))
         .setTint(this.theme.cloud)
@@ -291,8 +308,8 @@ export class BattleScene extends Phaser.Scene {
     const drift = (6 + this.room.wind * 55) * (delta / 1000);
     for (const c of this.clouds) {
       c.x += drift * c.scaleX;
-      if (c.x > WORLD_WIDTH + 200) c.x = -200;
-      if (c.x < -200) c.x = WORLD_WIDTH + 200;
+      if (c.x > WORLD_WIDTH + PAD_X + 200) c.x = -PAD_X - 200;
+      if (c.x < -PAD_X - 200) c.x = WORLD_WIDTH + PAD_X + 200;
     }
 
     const pb = this.playback;

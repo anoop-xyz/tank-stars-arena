@@ -48,14 +48,17 @@ Each turn you have **30 seconds** to drive, aim and fire.
 | `Space` / `Enter` | Fire |
 | `Esc` | Menu (settings, help, forfeit) |
 
-Wind changes every turn and bends every shot. Blasting the ground under a tank
+Angle and power reset at the start of every turn, so you have to re-aim each
+time. Tanks can climb any slope while they have fuel (steep walls burn fuel
+twice as fast). Wind changes every turn and bends every shot. Blasting the ground under a tank
 makes it fall and take fall damage. Napalm leaves fire that burns each turn,
 Freeze stops the enemy from driving, and Earthmaker builds cover.
 
 ### Game modes
 
 - **Solo vs Bot**: Easy / Normal / Hard. The bot aims with the real physics
-  engine plus difficulty-scaled error, and picks weapons situationally.
+  engine plus difficulty-scaled error, picks weapons situationally, and drives
+  around: out of craters, off burning ground, or just to dodge.
 - **Quick Match**: pairs you with the next player who presses the button.
 - **Play a Friend**: create a room and share the 6-digit code or invite link
   (`/?room=123456`).

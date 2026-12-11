@@ -40,7 +40,7 @@ export const MAX_FUEL = 100;
 export const MOVE_STEP = 4; // px per move tick
 export const FUEL_PER_STEP = 2;
 export const MOVE_MIN_INTERVAL_MS = 28;
-export const MAX_CLIMB_PER_STEP = 7; // steeper than this blocks movement
+export const MAX_CLIMB_PER_STEP = 7; // steeper than this costs double fuel
 
 // ---- Damage model ----
 export const DIRECT_HIT_BONUS = 1.25;
