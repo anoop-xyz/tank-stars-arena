@@ -1,8 +1,8 @@
 // In-game HUD: player cards, turn timer + wind, movement/aim controls, the
 // weapon tray, fire button, emotes and status banners.
 
-import { useEffect, useRef, useState } from 'react';
-import { EMOTES, MAX_FUEL, MAX_HEALTH, TURN_SECONDS, getWeapon, type EmoteId, type PlayerId, type TankView } from '@shared';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { EMOTES, MAX_FUEL, MAX_HEALTH, TURN_SECONDS, getWeapon, resolveSkins, type EmoteId, type PlayerId, type TankView } from '@shared';
 import { net } from '@/net/client';
 import { useAim } from '@/store/aim';
 import { serverNow, useDisplay, useSession } from '@/store/session';
@@ -26,6 +26,9 @@ function PlayerCard({ tank, hp, me, active, side }: { tank: TankView; hp: number
   const color = frac > 0.6 ? 'var(--hp-good)' : frac > 0.3 ? 'var(--hp-mid)' : 'var(--hp-low)';
   const [hit, setHit] = useState(false);
   const prev = useRef(hp);
+  const room = useSession((s) => s.room);
+  const paint = resolveSkins(room?.tanks.p1.skin, room?.tanks.p2.skin)[tank.id];
+  const skinVars = { '--skin-light': paint.hullLight, '--skin': paint.hull, '--skin-dark': paint.hullDark } as CSSProperties;
   useEffect(() => {
     if (hp < prev.current) {
       setHit(true);
@@ -37,7 +40,7 @@ function PlayerCard({ tank, hp, me, active, side }: { tank: TankView; hp: number
   }, [hp]);
 
   return (
-    <div className={`player-card ${side} ${tank.id} ${active ? 'active' : ''} ${hit ? 'hit' : ''}`}>
+    <div className={`player-card ${side} ${tank.id} ${active ? 'active' : ''} ${hit ? 'hit' : ''}`} style={skinVars}>
       <div className="pc-avatar">{tank.isBot ? '🤖' : '🛡️'}</div>
       <div className="pc-info">
         <div className="pc-name">

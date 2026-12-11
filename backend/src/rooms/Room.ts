@@ -5,7 +5,9 @@
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'socket.io';
 import {
+  DEFAULT_SKINS,
   DISCONNECT_GRACE_MS,
+  isSkinId,
   PLAYER_IDS,
   POST_SHOT_PAUSE_MS,
   otherPlayer,
@@ -28,6 +30,7 @@ export interface Slot {
   socketId: string | null;
   token: string;
   name: string;
+  skin: string;
   isBot: boolean;
   difficulty?: BotDifficulty;
   disconnectTimer?: NodeJS.Timeout;
@@ -66,7 +69,9 @@ export class Room {
   // ---------- membership ----------
 
   addHuman(id: PlayerId, socketId: string, name: string): Slot {
-    const slot: Slot = { socketId, token: randomBytes(16).toString('hex'), name, isBot: false, lastEmoteAt: 0 };
+    const chosen = this.io.sockets.sockets.get(socketId)?.data?.skin;
+    const skin = isSkinId(chosen) ? chosen : DEFAULT_SKINS[id];
+    const slot: Slot = { socketId, token: randomBytes(16).toString('hex'), name, skin, isBot: false, lastEmoteAt: 0 };
     this.slots[id] = slot;
     this.match.tanks[id].name = name;
     this.touch();
@@ -75,7 +80,8 @@ export class Room {
 
   addBot(id: PlayerId, difficulty: BotDifficulty): void {
     const label = { easy: 'Rookie Bot', normal: 'Sergeant Bot', hard: 'General Bot' }[difficulty];
-    this.slots[id] = { socketId: null, token: '', name: label, isBot: true, difficulty, lastEmoteAt: 0 };
+    const skin = { easy: 'desert', normal: 'crimson', hard: 'shadow' }[difficulty];
+    this.slots[id] = { socketId: null, token: '', name: label, skin, isBot: true, difficulty, lastEmoteAt: 0 };
     this.match.tanks[id].name = label;
     this.match.tanks[id].isBot = true;
   }
@@ -137,6 +143,7 @@ export class Room {
     return {
       id,
       name: slot?.name ?? t.name,
+      skin: slot?.skin ?? DEFAULT_SKINS[id],
       isBot: !!slot?.isBot,
       connected: this.isConnected(id),
       x: t.x,

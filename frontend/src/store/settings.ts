@@ -2,9 +2,11 @@
 
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import type { BotDifficulty } from '@shared';
 
 export type Quality = 'low' | 'medium' | 'high';
 export type AimGuide = 'short' | 'long';
+export type HomeMode = 'bot' | 'quick' | 'friend';
 
 interface SettingsState {
   name: string;
@@ -14,6 +16,9 @@ interface SettingsState {
   screenShake: boolean;
   aimGuide: AimGuide;
   seenTutorial: boolean;
+  /** Last mode picked on the home screen. */
+  mode: HomeMode;
+  difficulty: BotDifficulty;
   set: (patch: Partial<Omit<SettingsState, 'set'>>) => void;
 }
 
@@ -27,6 +32,8 @@ export const useSettings = create<SettingsState>()(
       screenShake: true,
       aimGuide: 'short',
       seenTutorial: false,
+      mode: 'bot',
+      difficulty: 'normal',
       set: (patch) => set(patch),
     }),
     { name: 'tsa-settings', version: 1 },

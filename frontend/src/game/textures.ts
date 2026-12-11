@@ -2,16 +2,12 @@
 // image files. Drop-in replacement: load a PNG under the same key instead.
 
 import Phaser from 'phaser';
-import { WORLD_HEIGHT, WORLD_WIDTH } from '@shared';
+import { WORLD_HEIGHT, WORLD_WIDTH, type PlayerId, type SkinDef } from '@shared';
 import type { Theme } from './themes';
 
 export const TANK_TEX_W = 76;
 export const TANK_TEX_H = 40;
 
-const PALETTES = {
-  p1: { hull: '#3d8bff', hullDark: '#1f4fa8', hullLight: '#9cc6ff', barrel: '#2a63c4' },
-  p2: { hull: '#ff5a5a', hullDark: '#a82424', hullLight: '#ffb0a0', barrel: '#c43a3a' },
-};
 
 function canvasTexture(scene: Phaser.Scene, key: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void) {
   if (scene.textures.exists(key)) scene.textures.remove(key);
@@ -20,9 +16,9 @@ function canvasTexture(scene: Phaser.Scene, key: string, w: number, h: number, d
   tex.refresh();
 }
 
-export function makeStaticTextures(scene: Phaser.Scene): void {
+export function makeStaticTextures(scene: Phaser.Scene, skins: Record<PlayerId, SkinDef>): void {
   for (const id of ['p1', 'p2'] as const) {
-    const p = PALETTES[id];
+    const p = skins[id];
     canvasTexture(scene, `tank_${id}`, TANK_TEX_W, TANK_TEX_H, (c) => {
       // Tracks
       c.fillStyle = '#1b1f2a';

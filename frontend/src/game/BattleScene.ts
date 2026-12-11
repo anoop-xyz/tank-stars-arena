@@ -8,6 +8,7 @@ import {
   SAMPLE_RATE,
   WORLD_HEIGHT,
   WORLD_WIDTH,
+  resolveSkins,
   carveCrater,
   getWeapon,
   previewPath,
@@ -69,7 +70,7 @@ export class BattleScene extends Phaser.Scene {
     this.me = session.playerId ?? 'p1';
     this.theme = themeFor(this.room.theme);
 
-    makeStaticTextures(this);
+    makeStaticTextures(this, resolveSkins(this.room.tanks.p1.skin, this.room.tanks.p2.skin));
     makeSkyTexture(this, this.theme, 'sky');
     makeMountainsTexture(this, this.theme, 'mountains', this.room.matchId * 7919 + Number(this.room.code));
 

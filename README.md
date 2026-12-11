@@ -54,6 +54,18 @@ twice as fast). Wind changes every turn and bends every shot. Blasting the groun
 makes it fall and take fall damage. Napalm leaves fire that burns each turn,
 Freeze stops the enemy from driving, and Earthmaker builds cover.
 
+### Home screen & Vault
+
+Your tank sits on the hill and follows your mouse. Pick a mode in the
+bottom-right panel and press PLAY. The **Vault** (left) has three tabs:
+
+- **Paint shop**: 9 paint jobs. New ones unlock as you win battles, and your
+  opponent sees your paint too.
+- **Arsenal**: every weapon with damage, blast size and cooldown.
+- **Record**: wins, losses, win rate and progress to the next unlock.
+
+Your record is stored in your browser (localStorage).
+
 ### Game modes
 
 - **Solo vs Bot**: Easy / Normal / Hard. The bot aims with the real physics

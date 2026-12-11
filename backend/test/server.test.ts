@@ -98,9 +98,11 @@ describe('server', () => {
   it('bot game: bot takes its turn automatically', async () => {
     const c = await client();
     const joined = once(c, 'joined');
-    c.emit('playBot', { name: 'Solo', difficulty: 'hard' });
+    c.emit('playBot', { name: 'Solo', skin: 'lava', difficulty: 'hard' });
     const j = (await joined) as JoinedPayload;
     expect(j.room.mode).toBe('bot');
+    expect(j.room.tanks.p1.skin).toBe('lava');
+    expect(j.room.tanks.p2.skin).toBe('shadow');
     expect(j.room.tanks.p2.isBot).toBe(true);
     expect(j.room.currentTurn).toBe('p1');
     c.emit('fire', { angleDeg: 50, power: 60, weaponId: 'basic_missile' });
@@ -112,13 +114,14 @@ describe('server', () => {
     const a = await client();
     const b = await client();
     const searching = once(a, 'queue');
-    a.emit('quickMatch', { name: 'Q1' });
+    a.emit('quickMatch', { name: 'Q1', skin: 'not-a-skin' });
     expect((await searching).searching).toBe(true);
     const ja = once(a, 'joined');
     const jb = once(b, 'joined');
     b.emit('quickMatch', { name: 'Q2' });
     const pa = (await ja) as JoinedPayload;
     await jb;
+    expect(pa.room.tanks.p1.skin).toBe('cobalt'); // unknown paint falls back
 
     a.disconnect();
     const a2 = await client();

@@ -20,6 +20,8 @@ export type EndReason = 'destroyed' | 'forfeit' | 'disconnect' | 'draw';
 export interface TankView {
   id: PlayerId;
   name: string;
+  /** Cosmetic paint job id (see skins.ts). */
+  skin: string;
   isBot: boolean;
   connected: boolean;
   x: number;
@@ -163,10 +165,10 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
-  createRoom: (p: { name: string }) => void;
-  joinRoom: (p: { code: string; name: string }) => void;
-  playBot: (p: { name: string; difficulty: BotDifficulty }) => void;
-  quickMatch: (p: { name: string }) => void;
+  createRoom: (p: { name: string; skin?: string }) => void;
+  joinRoom: (p: { code: string; name: string; skin?: string }) => void;
+  playBot: (p: { name: string; skin?: string; difficulty: BotDifficulty }) => void;
+  quickMatch: (p: { name: string; skin?: string }) => void;
   cancelQueue: () => void;
   resume: (p: { code: string; token: string }, ack: (ok: boolean) => void) => void;
   leave: () => void;

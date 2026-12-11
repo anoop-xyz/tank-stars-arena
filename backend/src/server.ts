@@ -17,6 +17,7 @@ import {
   type EmoteId,
   type PlayerId,
   type ServerToClientEvents,
+  isSkinId,
 } from '../../shared';
 import { RoomManager } from './rooms/RoomManager';
 import type { Room, Slot } from './rooms/Room';
@@ -83,7 +84,13 @@ export function createGameServer(opts: ServerOptions = {}) {
       cur.room.handleLeave(cur.playerId);
     };
 
+    // The chosen paint job rides on the socket; Room.addHuman reads it.
+    const takeSkin = (p: { skin?: unknown } | undefined) => {
+      socket.data.skin = isSkinId(p?.skin) ? p.skin : undefined;
+    };
+
     socket.on('createRoom', (p) => {
+      takeSkin(p);
       leaveCurrent();
       const { room, playerId, slot } = rooms.createPrivate(socket.id, cleanName(p?.name));
       joinSocket(room, playerId, slot);
@@ -91,6 +98,7 @@ export function createGameServer(opts: ServerOptions = {}) {
     });
 
     socket.on('joinRoom', (p) => {
+      takeSkin(p);
       const code = typeof p?.code === 'string' ? p.code.replace(/\D/g, '').slice(0, 6) : '';
       const current = seated();
       if (current?.room.code === code) return;
@@ -111,6 +119,7 @@ export function createGameServer(opts: ServerOptions = {}) {
     });
 
     socket.on('playBot', (p) => {
+      takeSkin(p);
       leaveCurrent();
       const difficulty: BotDifficulty = ['easy', 'normal', 'hard'].includes(p?.difficulty) ? p.difficulty : 'normal';
       const { room, playerId, slot } = rooms.createBotGame(socket.id, cleanName(p?.name), difficulty);
@@ -119,6 +128,7 @@ export function createGameServer(opts: ServerOptions = {}) {
     });
 
     socket.on('quickMatch', (p) => {
+      takeSkin(p);
       leaveCurrent();
       const paired = rooms.enqueue(socket.id, cleanName(p?.name));
       if (!paired) {

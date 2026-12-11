@@ -20,6 +20,7 @@ import { Emitter } from './emitter';
 import { toast, useSession } from '@/store/session';
 import { useAim } from '@/store/aim';
 import { useSettings } from '@/store/settings';
+import { newlyUnlocked, useProfile } from '@/store/profile';
 import { sound } from '@/audio/sound';
 
 export const gameEvents = new Emitter<{
@@ -39,6 +40,7 @@ const socket: Socket<ServerToClientEvents, ClientToServerEvents> = serverUrl
 
 const set = useSession.setState;
 const name = () => useSettings.getState().name.trim();
+const skin = () => useProfile.getState().skin;
 
 function saveSeat(code: string, token: string) {
   sessionStorage.setItem(SESSION_KEY, JSON.stringify({ code, token }));
@@ -62,6 +64,18 @@ function applyRoom(room: RoomView) {
   };
   if (room.phase !== 'waiting' && (s.screen === 'lobby' || s.screen === 'searching')) patch.screen = 'game';
   set(patch);
+  if (room.phase === 'ended' && room.winner && s.playerId) recordResult(room, s.playerId, room.winner === s.playerId);
+}
+
+/** Count each finished match once towards the local record (unlocks paints). */
+function recordResult(room: RoomView, me: string, won: boolean) {
+  const profile = useProfile.getState();
+  const before = profile.wins;
+  profile.record(`${room.code}:${room.matchId}:${me}`, won);
+  const after = useProfile.getState().wins;
+  if (after > before) {
+    for (const s of newlyUnlocked(after)) toast(`New paint unlocked: ${s.name}! Equip it in the Vault.`, 'info', 5000);
+  }
 }
 
 // ---------- server -> client ----------
@@ -132,10 +146,10 @@ let aimTimer: ReturnType<typeof setTimeout> | null = null;
 let moveTimer: ReturnType<typeof setInterval> | null = null;
 
 export const net = {
-  createRoom: () => socket.emit('createRoom', { name: name() }),
-  joinRoom: (code: string) => socket.emit('joinRoom', { code, name: name() }),
-  playBot: (difficulty: BotDifficulty) => socket.emit('playBot', { name: name(), difficulty }),
-  quickMatch: () => socket.emit('quickMatch', { name: name() }),
+  createRoom: () => socket.emit('createRoom', { name: name(), skin: skin() }),
+  joinRoom: (code: string) => socket.emit('joinRoom', { code, name: name(), skin: skin() }),
+  playBot: (difficulty: BotDifficulty) => socket.emit('playBot', { name: name(), skin: skin(), difficulty }),
+  quickMatch: () => socket.emit('quickMatch', { name: name(), skin: skin() }),
   cancelQueue: () => socket.emit('cancelQueue'),
 
   leave() {

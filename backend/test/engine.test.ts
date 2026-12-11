@@ -12,6 +12,7 @@ import {
   simulateProjectile,
   tankCenter,
   WEAPONS,
+  resolveSkins,
 } from '../../shared';
 import { Match } from '../src/game/Match';
 import { chooseBotMove, chooseBotShot, searchAim } from '../src/game/bot';
@@ -231,5 +232,14 @@ describe('bot', () => {
       expect(shot.angleDeg).toBeGreaterThanOrEqual(0);
       expect(shot.angleDeg).toBeLessThanOrEqual(180);
     }
+  });
+});
+
+describe('skins', () => {
+  it('never shows both tanks in the same paint', () => {
+    expect(resolveSkins('lava', 'neon')).toMatchObject({ p1: { id: 'lava' }, p2: { id: 'neon' } });
+    expect(resolveSkins('jungle', 'jungle').p2.id).toBe('crimson');
+    expect(resolveSkins('crimson', 'crimson').p2.id).toBe('cobalt');
+    expect(resolveSkins('bogus', undefined)).toMatchObject({ p1: { id: 'cobalt' }, p2: { id: 'crimson' } });
   });
 });

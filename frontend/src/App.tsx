@@ -30,7 +30,7 @@ export function App() {
 
   return (
     <>
-      {screen !== 'game' && <Backdrop />}
+      {screen !== 'game' && screen !== 'menu' && <Backdrop />}
       {screen === 'menu' && <MainMenu />}
       {screen === 'lobby' && <Lobby />}
       {screen === 'searching' && <Searching />}
